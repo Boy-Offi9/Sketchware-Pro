@@ -79,8 +79,8 @@ import a.a.a.kC;
 import a.a.a.lC;
 import a.a.a.wB;
 import a.a.a.wq;
-import a.a.a.yB;
-import a.a.a.zB;
+import a.a.a.MapUtils;
+import a.a.a.NinePatchUtils;
 import dev.aldi.sayuti.editor.view.item.ItemBadgeView;
 import dev.aldi.sayuti.editor.view.item.ItemCircleImageView;
 import dev.aldi.sayuti.editor.view.item.ItemCodeView;
@@ -111,7 +111,6 @@ import pro.sketchware.managers.inject.InjectRootLayoutManager;
 import pro.sketchware.utility.FilePathUtil;
 import pro.sketchware.utility.FileUtil;
 import pro.sketchware.utility.InjectAttributeHandler;
-import pro.sketchware.utility.InvokeUtil;
 import pro.sketchware.utility.PropertiesUtil;
 import pro.sketchware.utility.ResourceUtil;
 import pro.sketchware.utility.SvgUtils;
@@ -218,7 +217,11 @@ public class ViewPane extends RelativeLayout {
 
     public void removeView(ViewBean viewBean) {
         ViewGroup viewGroup = rootLayout.findViewWithTag(viewBean.parent);
-        viewGroup.removeView(rootLayout.findViewWithTag(viewBean.id));
+        if (viewGroup == null) return;
+        View targetView = rootLayout.findViewWithTag(viewBean.id);
+        if (targetView != null) {
+            viewGroup.removeView(targetView);
+        }
         if (viewGroup instanceof ScrollContainer) {
             ((ScrollContainer) viewGroup).reindexChildren();
         }
@@ -237,6 +240,7 @@ public class ViewPane extends RelativeLayout {
         } else {
             findViewWithTag = rootLayout.findViewWithTag(viewBean.id);
         }
+        if (findViewWithTag == null) return null;
         updateItemView(findViewWithTag, viewBean);
         return (ItemView) findViewWithTag;
     }
@@ -246,14 +250,22 @@ public class ViewPane extends RelativeLayout {
         if (viewBean.id.charAt(0) == '_') {
             findViewWithTag = findViewWithTag(viewBean.id);
         }
+        if (findViewWithTag == null) return null;
         String str = viewBean.preParent;
         if (str != null && !str.isEmpty() && !viewBean.parent.equals(viewBean.preParent)) {
             ViewGroup viewGroup = rootLayout.findViewWithTag(viewBean.preParent);
-            viewGroup.removeView(findViewWithTag);
-            ((ScrollContainer) viewGroup).reindexChildren();
+            if (viewGroup != null) {
+                viewGroup.removeView(findViewWithTag);
+                if (viewGroup instanceof ScrollContainer) {
+                    ((ScrollContainer) viewGroup).reindexChildren();
+                }
+            }
             addViewAndUpdateIndex(findViewWithTag);
         } else if (viewBean.index != viewBean.preIndex) {
-            ((ViewGroup) rootLayout.findViewWithTag(viewBean.parent)).removeView(findViewWithTag);
+            ViewGroup parentView = rootLayout.findViewWithTag(viewBean.parent);
+            if (parentView != null) {
+                parentView.removeView(findViewWithTag);
+            }
             addViewAndUpdateIndex(findViewWithTag);
         }
         viewBean.preId = "";
@@ -518,7 +530,7 @@ public class ViewPane extends RelativeLayout {
                         String backgroundRes = resourcesManager.f(viewBean.layout.backgroundResource);
                         if (backgroundRes != null) {
                             if (backgroundRes.endsWith(".9.png")) {
-                                Bitmap decodedBitmap = zB.a(backgroundRes);
+                                Bitmap decodedBitmap = NinePatchUtils.a(backgroundRes);
                                 if (decodedBitmap != null) {
                                     byte[] ninePatchChunk = decodedBitmap.getNinePatchChunk();
                                     if (NinePatch.isNinePatchChunk(ninePatchChunk)) {
@@ -631,7 +643,10 @@ public class ViewPane extends RelativeLayout {
                             }
                         } else {
                             VectorDrawableLoader vectorDrawableLoader = new VectorDrawableLoader();
-                            vectorDrawableLoader.setImageVectorFromFile((ImageView) view, vectorDrawableLoader.getVectorFullPath(DesignActivity.sc_id, viewBean.image.resName));
+                            if (!vectorDrawableLoader.setImageVectorFromFile((ImageView) view, vectorDrawableLoader.getVectorFullPath(DesignActivity.sc_id, viewBean.image.resName))) {
+                                viewBean.image.resName = "default_image";
+                                ((ImageView) view).setImageResource(R.drawable.default_image);
+                            }
                         }
                     } catch (Exception unused2) {
                         Log.w("ViewPane", "Failed to load image: " + viewBean.image.resName, unused2);
@@ -1237,29 +1252,20 @@ public class ViewPane extends RelativeLayout {
         if (Boolean.parseBoolean(layout_centerInParent)
                 || parent.containsKey("android:layout_centerInParent")
                 && Boolean.parseBoolean(parent.get("android:layout_centerInParent")))
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.CENTER_IN_PARENT);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.CENTER_IN_PARENT);
 
         if (Boolean.parseBoolean(layout_centerVertical)
                 || parent.containsKey("android:layout_centerVertical")
                 && Boolean.parseBoolean(parent.get("android:layout_centerVertical")))
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.CENTER_VERTICAL);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.CENTER_VERTICAL);
 
         if (Boolean.parseBoolean(layout_centerHorizontal)
                 || parent.containsKey("android:layout_centerHorizontal")
                 && Boolean.parseBoolean(parent.get("android:layout_centerHorizontal")))
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.CENTER_HORIZONTAL);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.CENTER_HORIZONTAL);
 
         String layout_alignParentStart = handler.getAttributeValueOf("layout_alignParentStart");
         String layout_alignParentRight = handler.getAttributeValueOf("layout_alignParentRight");
@@ -1271,61 +1277,43 @@ public class ViewPane extends RelativeLayout {
         if (Boolean.parseBoolean(layout_alignParentStart)
                 || parent.containsKey("android:layout_alignParentStart")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentStart"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_START);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_START);
         }
 
         if (Boolean.parseBoolean(layout_alignParentRight)
                 || parent.containsKey("android:layout_alignParentRight")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentRight"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_RIGHT);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         }
 
         if (Boolean.parseBoolean(layout_alignParentTop)
                 || parent.containsKey("android:layout_alignParentTop")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentTop"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_TOP);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_TOP);
         }
 
         if (Boolean.parseBoolean(layout_alignParentEnd)
                 || parent.containsKey("android:layout_alignParentEnd")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentEnd"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_END);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_END);
         }
 
         if (Boolean.parseBoolean(layout_alignParentLeft)
                 || parent.containsKey("android:layout_alignParentLeft")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentLeft"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_LEFT);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         }
 
         if (Boolean.parseBoolean(layout_alignParentBottom)
                 || parent.containsKey("android:layout_alignParentBottom")
                 && Boolean.parseBoolean(parent.get("android:layout_alignParentBottom"))) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class},
-                    RelativeLayout.ALIGN_PARENT_BOTTOM);
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         }
 
         if (parent.containsKey("android:layout_alignStart")) {
@@ -1385,12 +1373,8 @@ public class ViewPane extends RelativeLayout {
     private void setRelativeRule(View view, String id, int rule) {
         View refView = rootLayout.findViewWithTag(id);
         if (refView != null) {
-            InvokeUtil.invoke(
-                    view.getLayoutParams(),
-                    "addRule",
-                    new Class[]{int.class, int.class},
-                    rule,
-                    refView.getId());
+            if (view.getLayoutParams() instanceof RelativeLayout.LayoutParams)
+                ((RelativeLayout.LayoutParams) view.getLayoutParams()).addRule(rule, refView.getId());
         }
     }
 
@@ -1446,7 +1430,7 @@ public class ViewPane extends RelativeLayout {
         stringsEditorManager.convertXmlStringsToListMap(FileUtil.readFileIfExist(filePath), stringsListMap);
 
         if (key.equals("@string/app_name") && !stringsEditorManager.isXmlStringsExist(stringsListMap, "app_name")) {
-            return yB.c(lC.b(sc_id), "my_app_name");
+            return MapUtils.c(lC.b(sc_id), "my_app_name");
         }
 
         for (HashMap<String, Object> map : stringsListMap) {

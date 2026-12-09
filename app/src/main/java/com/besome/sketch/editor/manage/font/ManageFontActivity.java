@@ -18,7 +18,7 @@ import java.lang.ref.WeakReference;
 
 import a.a.a.MA;
 import a.a.a.Np;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import mod.hey.studios.util.Helper;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageFontBinding;
@@ -39,10 +39,11 @@ public class ManageFontActivity extends BaseAppCompatActivity {
 
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 getOnBackPressedDispatcher().onBackPressed();
             }
         });
@@ -106,6 +107,7 @@ public class ManageFontActivity extends BaseAppCompatActivity {
         super.onResume();
         if (!isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 

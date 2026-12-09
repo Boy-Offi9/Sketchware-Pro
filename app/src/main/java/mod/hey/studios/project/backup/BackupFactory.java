@@ -41,7 +41,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import a.a.a.lC;
-import a.a.a.yB;
+import a.a.a.MapUtils;
 import mod.hey.studios.editor.manage.block.ExtraBlockInfo;
 import mod.hey.studios.editor.manage.block.v2.BlockLoader;
 import mod.hey.studios.project.custom_blocks.CustomBlocksManager;
@@ -128,11 +128,18 @@ public class BackupFactory {
 
         ArrayList<String> list = new ArrayList<>();
         FileUtil.listDir(myscList.getAbsolutePath(), list);
-        //noinspection Java8ListSort
-        Collections.sort(list, String.CASE_INSENSITIVE_ORDER);
 
-        int id = list.isEmpty() ? 600 : Integer.parseInt(new File(list.get(list.size() - 1)).getName());
-        return String.valueOf(id + 1);
+        int maxId = 600;
+        for (String path : list) {
+            try {
+                int id = Integer.parseInt(new File(path).getName());
+                if (id > maxId) {
+                    maxId = id;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return String.valueOf(maxId + 1);
     }
 
     /************************ UTILITIES ************************/
@@ -304,9 +311,9 @@ public class BackupFactory {
     public void backup(Context context, String project_name) {
         String customFileName = ConfigActivity.getBackupFileName();
 
-        String versionName = yB.c(lC.b(sc_id), "sc_ver_name");
-        String versionCode = yB.c(lC.b(sc_id), "sc_ver_code");
-        String pkgName = yB.c(lC.b(sc_id), "my_sc_pkg_name");
+        String versionName = MapUtils.c(lC.b(sc_id), "sc_ver_name");
+        String versionCode = MapUtils.c(lC.b(sc_id), "sc_ver_code");
+        String pkgName = MapUtils.c(lC.b(sc_id), "my_sc_pkg_name");
         String sanitizedProjectName = project_name.replace(File.separator, "");
         String projectNameOnly = sanitizedProjectName;
         while (projectNameOnly.endsWith("_d")) {

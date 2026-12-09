@@ -35,7 +35,7 @@ import a.a.a.bB;
 import a.a.a.gB;
 import a.a.a.jC;
 import a.a.a.jq;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.oq;
 import a.a.a.rs;
 import a.a.a.wB;
@@ -110,7 +110,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
         addableActivityEvents.clear();
         addableComponentEvents.clear();
         addableDrawerViewEvents.clear();
-        addableEtcEvents.clear();
+        addableViewEvents.clear();
         eventsToAdd.clear();
 
         for (var activityEvent : oq.getAllActivityEvents()) {
@@ -245,6 +245,13 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 binding.moreblockLayout.setVisibility(View.GONE);
                 binding.eventList.setVisibility(View.VISIBLE);
             }
+        } else if (categoryAdapter.lastSelectedCategory >= 0 && categoryAdapter.lastSelectedCategory < categories.size()) {
+            eventAdapter.setEvents(categories.get(categoryAdapter.lastSelectedCategory));
+            if (categoryAdapter.lastSelectedCategory == 4) {
+                binding.moreblockLayout.setVisibility(View.VISIBLE);
+                binding.emptyMessage.setVisibility(View.GONE);
+                binding.eventList.setVisibility(View.GONE);
+            }
         }
         if (eventAdapter != null) {
             eventAdapter.notifyDataSetChanged();
@@ -254,7 +261,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
     @Override
     public void onClick(View v) {
         boolean finished = false;
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             int id = v.getId();
             if (id == R.id.add_button) {
                 if (!eventsToAdd.isEmpty() || !moreBlockView.a()) {
@@ -384,7 +391,7 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
             e = true;
             holder.binding.eventsPreview.removeAllViews();
             holder.binding.eventsPreview.setVisibility(View.VISIBLE);
-            EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(position);
+            EventBean event = events.get(position);
             ImageView imageView = new ImageView(holder.itemView.getContext());
             LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             layoutParams.setMargins(0, 0, (int) wB.a(getApplicationContext(), 2.0f), 0);
@@ -448,9 +455,10 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 super(binding.getRoot());
                 this.binding = binding;
                 binding.getRoot().setOnClickListener(v -> {
-                    if (!mB.a()) {
+                    if (!UiUtils.a()) {
                         lastSelectedEvent = getLayoutPosition();
-                        EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(lastSelectedEvent);
+                        if (lastSelectedEvent < 0 || lastSelectedEvent >= events.size()) return;
+                        EventBean event = events.get(lastSelectedEvent);
                         if (event.isSelected) {
                             event.isSelected = false;
                             eventsToAdd.remove(event);
@@ -469,7 +477,8 @@ public class AddEventActivity extends BaseAppCompatActivity implements View.OnCl
                 });
                 binding.checkbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
                     lastSelectedEvent = getLayoutPosition();
-                    EventBean event = categories.get(categoryAdapter.lastSelectedCategory).get(lastSelectedEvent);
+                    if (lastSelectedEvent < 0 || lastSelectedEvent >= events.size()) return;
+                    EventBean event = events.get(lastSelectedEvent);
                     if (!event.isSelected && isChecked) {
                         event.isSelected = true;
                         eventsToAdd.add(event);

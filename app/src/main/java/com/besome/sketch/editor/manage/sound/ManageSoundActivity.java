@@ -17,7 +17,7 @@ import java.lang.ref.WeakReference;
 
 import a.a.a.MA;
 import a.a.a.Qp;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import pro.sketchware.R;
 import pro.sketchware.databinding.ManageSoundBinding;
 
@@ -42,13 +42,14 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
         super.onCreate(savedInstanceState);
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
 
         binding = ManageSoundBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
         binding.toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 getOnBackPressedDispatcher().onBackPressed();
             }
         });
@@ -85,6 +86,7 @@ public class ManageSoundActivity extends BaseAppCompatActivity implements ViewPa
         super.onResume();
         if (!super.isStoragePermissionGranted()) {
             finish();
+            return;
         }
     }
 

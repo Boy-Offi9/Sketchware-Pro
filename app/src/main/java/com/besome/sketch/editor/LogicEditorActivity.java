@@ -87,7 +87,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import a.a.a.DB;
 import a.a.a.FB;
 import a.a.a.Fx;
-import a.a.a.GB;
+import a.a.a.DeviceUtils;
 import a.a.a.MA;
 import a.a.a.Mp;
 import a.a.a.NB;
@@ -104,7 +104,7 @@ import a.a.a.eC;
 import a.a.a.jC;
 import a.a.a.jq;
 import a.a.a.kC;
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.sq;
 import a.a.a.uq;
 import a.a.a.wB;
@@ -256,19 +256,26 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                         runOnUiThread(() -> block.b(nextBlock));
                     }
                     for (int i = 0; i < next2.parameters.size(); i++) {
+                        if (i >= block.V.size()) break;
                         String parameter = next2.parameters.get(i);
                         if (parameter != null && !parameter.isEmpty()) {
                             if (parameter.charAt(0) == '@') {
                                 Rs parameterBlock = blockIdsAndBlocks.get(Integer.valueOf(parameter.substring(1)));
                                 if (parameterBlock != null) {
                                     int finalI = i;
-                                    runOnUiThread(() -> block.a((Ts) block.V.get(finalI), parameterBlock));
+                                    runOnUiThread(() -> {
+                                        if (block.V.get(finalI) instanceof Ts ts) {
+                                            block.a(ts, parameterBlock);
+                                        }
+                                    });
                                 }
                             } else {
                                 int finalI = i;
                                 runOnUiThread(() -> {
-                                    ((Ss) block.V.get(finalI)).setArgValue(parameter);
-                                    block.m();
+                                    if (block.V.get(finalI) instanceof Ss ss) {
+                                        ss.setArgValue(parameter);
+                                        block.m();
+                                    }
                                 });
                             }
                         }
@@ -859,8 +866,8 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                         int blockId = Integer.parseInt(parameter.substring(1));
                         if (blockId > 0) {
                             Rs parameterBlock = o.a(blockId);
-                            if (parameterBlock != null) {
-                                block.a((Ts) block.V.get(i), parameterBlock);
+                            if (parameterBlock != null && block.V.get(i) instanceof Ts ts) {
+                                block.a(ts, parameterBlock);
                             }
                         }
                     } else {
@@ -882,9 +889,11 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
                                     // Fall back to the other layout for legacy raw-id drawer events.
                                     view = eC.c(id.startsWith(drawerPrefix) ? xmlName : "_drawer_" + xmlName, lookupId);
                                 }
-                                String customView = view.customView;
-                                if (customView != null) {
-                                    xmlName = ProjectFileBean.getXmlName(customView);
+                                if (view != null) {
+                                    String customView = view.customView;
+                                    if (customView != null) {
+                                        xmlName = ProjectFileBean.getXmlName(customView);
+                                    }
                                 }
                             }
 
@@ -1666,7 +1675,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
             layoutParams = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             layoutParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
             layoutParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-            layoutParams.topMargin = GB.a((Context) this);
+            layoutParams.topMargin = DeviceUtils.a((Context) this);
             orientation = LinearLayout.HORIZONTAL;
         } else {
             K.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) wB.a(this, 240.0f)));
@@ -1880,7 +1889,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
 
     @Override
     public void onClick(View v) {
-        if (!mB.a()) {
+        if (!UiUtils.a()) {
             Object tag = v.getTag();
             if (tag != null) {
                 if (tag.equals("variableAdd")) {
@@ -1954,7 +1963,7 @@ public class LogicEditorActivity extends BaseAppCompatActivity implements View.O
         Toolbar toolbar = binding.toolbar;
         setSupportActionBar(toolbar);
         toolbar.setNavigationOnClickListener(v -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 getOnBackPressedDispatcher().onBackPressed();
             }
         });

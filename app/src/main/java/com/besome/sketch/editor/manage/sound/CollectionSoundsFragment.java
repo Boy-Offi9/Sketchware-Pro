@@ -30,7 +30,7 @@ import java.util.Locale;
 import mod.jbk.util.AudioMetadata;
 import mod.jbk.util.SoundPlayingAdapter;
 
-import a.a.a.mB;
+import a.a.a.UiUtils;
 import a.a.a.oB;
 import a.a.a.qA;
 import a.a.a.Qp;
@@ -50,7 +50,12 @@ public class CollectionSoundsFragment extends qA {
     private FrManageSoundListBinding binding;
     private ManageSoundBinding actBinding;
 
-    private ActivityResultLauncher<Intent> importSoundsHandler;
+    private final ActivityResultLauncher<Intent> importSoundsHandler =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                    handleImportedSounds(result.getData().getParcelableArrayListExtra("results"));
+                }
+            });
 
     private void updateImportSoundsText() {
         int selectedSounds = (int) sounds.stream().filter(projectResourceBean -> projectResourceBean.isSelected).count();
@@ -75,12 +80,6 @@ public class CollectionSoundsFragment extends qA {
             dirPath = savedInstanceState.getString("dir_path");
         }
         loadProjectSounds();
-
-        importSoundsHandler = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-            if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                handleImportedSounds(result.getData().getParcelableArrayListExtra("results"));
-            }
-        });
     }
 
     @Override
@@ -89,12 +88,12 @@ public class CollectionSoundsFragment extends qA {
         actBinding = ((ManageSoundActivity) requireActivity()).binding;
         binding = FrManageSoundListBinding.inflate(inflater, container, false);
 
-        binding.soundList.setLayoutManager(new LinearLayoutManager(null, LinearLayoutManager.VERTICAL, false));
+        binding.soundList.setLayoutManager(new LinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL, false));
         adapter = new Adapter();
         binding.soundList.setAdapter(adapter);
         binding.tvGuide.setText(R.string.design_manager_sound_description_guide_add_sound);
         actBinding.btnImport.setOnClickListener(view -> {
-            if (!mB.a()) {
+            if (!UiUtils.a()) {
                 stopPlayback();
                 ArrayList<ProjectResourceBean> arrayList = new ArrayList<>();
                 for (ProjectResourceBean next : sounds) {
@@ -238,7 +237,7 @@ public class CollectionSoundsFragment extends qA {
                 this.binding = binding;
 
                 binding.imgPlay.setOnClickListener(v -> {
-                    if (!mB.a()) {
+                    if (!UiUtils.a()) {
                         soundPlayer.onPlayPressed(getLayoutPosition());
                     }
                 });

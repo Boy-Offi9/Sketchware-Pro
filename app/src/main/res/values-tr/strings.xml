@@ -412,6 +412,7 @@ Ancak bileşenlerin düzgün çalışması için elle eklenmesi gerekir."</strin
     <string name="logic_variable_type_number">Sayı</string>
     <string name="logic_variable_type_string">Metin</string>
     <string name="main_drawer_title_system_settings">Sistem Ayarları</string>
+    <string name="main_drawer_title_storage">Depolama kullanımı</string>
     <string name="manage_export_url_list_package_name">Paket Adı</string>
     <string name="message_compatible_chrome_brower">Bu sayfa Google Chrome ile uyumludur. Chrome\'u yüklemek ister misiniz?</string>
     <string name="message_device_not_support">Cihazınız bu donanımı desteklemiyor. Bu bileşen düzgün çalışmayabilir</string>
@@ -597,8 +598,8 @@ ACTION_VIEW
     <string name="design_drawer_menu_stringfog_subtitle">Uygulamanızdaki metinleri derleme sırasında şifreleyin</string>
     <string name="design_drawer_menu_nativelibs">Yerel (Native) Kütüphane Yöneticisi</string>
     <string name="design_drawer_menu_nativelibs_subtitle">Native kütüphaneler ekle (.so)</string>
-    <string name="design_drawer_menu_customblocks">Özel Blokları Gör</string>
-    <string name="design_drawer_menu_customblocks_subtitle">Kullanılan özel blokları gör</string>
+    <string name="design_drawer_menu_customblocks">Özel Bloklar</string>
+    <string name="design_drawer_menu_customblocks_subtitle">Kullanılan özel blokları göster</string>
     <string name="design_drawer_menu_title_logcat_reader">Logcat Okuyucu Yöneticisi</string>
     <string name="design_drawer_menu_subtitle_logcat_reader">Etkin projelerin günlüklerini oku</string>
     <string name="myprojects_list_menu_title_restore_projects">Projeleri Geri Yükle</string>
