@@ -36,8 +36,16 @@ import a.a.a.oq;
 import mod.hey.studios.project.ProjectSettings;
 import mod.pranav.viewbinding.ViewBindingBuilder;
 import pro.sketchware.R;
+import pro.sketchware.utility.FontUtil;
+import pro.sketchware.utility.InjectAttributeHandler;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickListener {
+
+    private static final Pattern INJECT_ATTR_PATTERN =
+            Pattern.compile("([\\w:.-]+)\\s*=\\s*(?:\"[^\"]*\"|'[^']*')");
     private final boolean b = false;
     private final HashMap<String, View> f = new HashMap<>();
     private String sc_id;
@@ -105,6 +113,7 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
             case "property_text_size" -> setupSelectorProperty(property, bean.text.textSize);
             case "property_text_style" -> setupSelectorProperty(property, bean.text.textType);
             case "property_text_color" -> setupColorPropertyWithRes(property, bean.text.resTextColor, bean.text.textColor);
+            case "property_font" -> setupFontProperty(property, getFontValue(bean));
             case "property_hint" -> setupInputProperty(property, bean.text.hint);
             case "property_hint_color" -> setupColorPropertyWithRes(property, bean.text.resHintColor, bean.text.hintColor);
             case "property_single_line" -> setupSwitchProperty(property, bean.text.singleLine);
@@ -416,6 +425,39 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
         }
     }
 
+    private void setupFontProperty(String key, String value) {
+        View cachedItem = f.get(key);
+        PropertyFontItem fontItem = cachedItem instanceof PropertyFontItem ? (PropertyFontItem) cachedItem : null;
+        if (fontItem == null) {
+            if (cachedItem != null && cachedItem.getParent() != null) {
+                ((ViewGroup) cachedItem.getParent()).removeView(cachedItem);
+            }
+            fontItem = new PropertyFontItem(getContext(), !b);
+            fontItem.setOrientationItem(getOrientation());
+            fontItem.setKey(key);
+            fontItem.setTag(key);
+            fontItem.setOnPropertyValueChangeListener(this);
+            f.put(key, fontItem);
+        }
+        fontItem.setFonts(FontUtil.listResFontNames(sc_id));
+        fontItem.setValue(value);
+
+        if (fontItem.getParent() == null) {
+            addView(fontItem);
+        }
+    }
+
+    private String getFontValue(ViewBean bean) {
+        if (bean.parentAttributes == null) {
+            return PropertyFontItem.NONE_VALUE;
+        }
+        String fontFamily = bean.parentAttributes.get("android:fontFamily");
+        if (fontFamily != null && fontFamily.startsWith("@font/")) {
+            return fontFamily.substring("@font/".length());
+        }
+        return PropertyFontItem.NONE_VALUE;
+    }
+
     private void setupImageAndTransformProperties(ViewBean bean) {
         if (getOrientation() == LinearLayout.VERTICAL) {
             addSubheaderWithListener(getContext().getString(R.string.property_header_image), this);
@@ -723,6 +765,7 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
             setupPropertyByKey(bean, "property_text_size");
             setupPropertyByKey(bean, "property_text_style");
             setupPropertyByKey(bean, "property_text_color");
+            setupPropertyByKey(bean, "property_font");
             if (classInfo.b("EditText")) {
                 setupPropertyByKey(bean, "property_hint");
                 setupPropertyByKey(bean, "property_hint_color");
@@ -905,6 +948,23 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
                     bean.image.resName = image_item.getValue();
                 } else if (image_item.getKey().equals("property_background_resource")) {
                     bean.layout.backgroundResource = image_item.getValue();
+                }
+            } else if (view instanceof PropertyFontItem fontItem) {
+                if (fontItem.getKey().equals("property_font")) {
+                    if (bean.parentAttributes == null) {
+                        bean.parentAttributes = new HashMap<>();
+                    }
+                    String value = fontItem.getValue();
+                    boolean removeInjectedFont;
+                    if (PropertyFontItem.NONE_VALUE.equals(value)) {
+                        removeInjectedFont = bean.parentAttributes.remove("android:fontFamily") != null;
+                    } else {
+                        bean.parentAttributes.put("android:fontFamily", "@font/" + value);
+                        removeInjectedFont = true;
+                    }
+                    if (removeInjectedFont && new InjectAttributeHandler(bean).contains("fontFamily")) {
+                        bean.inject = removeInjectedFontFamily(bean.inject);
+                    }
                 }
             } else if (view instanceof PropertySizeItem sizeItem) {
                 if (sizeItem.getKey().equals("property_divider_height")) {
@@ -1108,6 +1168,23 @@ public class ViewPropertyItems extends LinearLayout implements Kw, View.OnClickL
         }
     }
 
+
+    private static String removeInjectedFontFamily(String inject) {
+        if (inject == null || inject.isEmpty()) {
+            return inject;
+        }
+        Matcher matcher = INJECT_ATTR_PATTERN.matcher(inject);
+        StringBuffer result = new StringBuffer();
+        while (matcher.find()) {
+            if ("android:fontFamily".equals(matcher.group(1))) {
+                matcher.appendReplacement(result, "");
+            } else {
+                matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(result);
+        return result.toString().trim();
+    }
 
     public void setProjectSettings(ProjectSettings settings) {
         this.settings = settings;

@@ -57,7 +57,7 @@ public class BlockSelectorManagerFragment extends qA {
         super.onViewCreated(view, savedInstanceState);
         configureToolbar(binding.toolbar);
 
-        adapter = new BlockSelectorAdapter((selector, index) -> openFragment(BlockSelectorDetailsFragment.newInstance(index, selectors)), (selector, index) -> showActionsDialog(index));
+        adapter = new BlockSelectorAdapter((selector, index) -> openDetailsFor(selector), (selector, index) -> showActionsDialog(selector));
 
         if (FileUtil.isExistFile(BlockSelectorConsts.BLOCK_SELECTORS_FILE.getAbsolutePath())) {
             ArrayList<Selector> parsed = parseJson(FileUtil.readFile(BlockSelectorConsts.BLOCK_SELECTORS_FILE.getAbsolutePath()));
@@ -68,7 +68,7 @@ public class BlockSelectorManagerFragment extends qA {
         }
 
         binding.list.setAdapter(adapter);
-        adapter.submitList(selectors);
+        adapter.submitList(new ArrayList<>(selectors));
 
         binding.createNew.setOnClickListener(v -> showCreateEditDialog(0, false));
 
@@ -167,17 +167,37 @@ public class BlockSelectorManagerFragment extends qA {
                     SketchwareUtil.toast(Helper.getResString(R.string.block_selector_item_name_exists));
                 }
             } else {
-                selectors.set(index, new Selector(selectorTitle, selectorName, selectors.get(index).getData()));
+                Selector existing = selectors.get(index);
+                // Only replace the instance when fields actually changed, so an
+                // unchanged save does not orphan the holder's reference.
+                if (!Objects.equals(existing.getTitle(), selectorTitle) || !Objects.equals(existing.getName(), selectorName))
+                    selectors.set(index, new Selector(selectorTitle, selectorName, existing.getData()));
             }
             saveAllSelectors();
-            adapter.notifyDataSetChanged();
+            submitSelectors();
             v.dismiss();
         });
         dialog.setNegativeButton(R.string.common_word_cancel, (v, which) -> v.dismiss());
         dialog.show();
     }
 
-    private void showActionsDialog(int index) {
+    private int indexInData(Selector selector) {
+        for (int i = 0; i < selectors.size(); i++)
+            if (selectors.get(i) == selector)
+                return i;
+        return -1;
+    }
+
+    private void openDetailsFor(Selector selector) {
+        int index = indexInData(selector);
+        if (index != -1)
+            openFragment(BlockSelectorDetailsFragment.newInstance(index, selectors));
+    }
+
+    private void showActionsDialog(Selector selector) {
+        int index = indexInData(selector);
+        if (index == -1)
+            return;
         DialogSelectorActionsBinding dialogBinding = DialogSelectorActionsBinding.inflate(LayoutInflater.from(requireContext()));
         AlertDialog dialog = new MaterialAlertDialogBuilder(requireActivity()).create();
         dialog.setTitle(R.string.common_word_actions);
@@ -199,7 +219,7 @@ public class BlockSelectorManagerFragment extends qA {
             showConfirmationDialog(Helper.getResString(R.string.block_selector_confirm_delete_selector), confirmDialog -> {
                 selectors.remove(index);
                 saveAllSelectors();
-                adapter.notifyDataSetChanged();
+                submitSelectors();
                 confirmDialog.dismiss();
             }, DialogInterface::dismiss);
         });
@@ -253,6 +273,10 @@ public class BlockSelectorManagerFragment extends qA {
         saveAllSelectors(BlockSelectorConsts.BLOCK_SELECTORS_FILE.getAbsolutePath(), Helper.getResString(R.string.common_word_saved));
     }
 
+    private void submitSelectors() {
+        adapter.submitList(new ArrayList<>(selectors), adapter::refreshItemBackgrounds);
+    }
+
     private void saveAllSelectors(String path, String message) {
         FileUtil.writeFile(path, getGson().toJson(selectors));
         SketchwareUtil.toast(message);
@@ -272,7 +296,7 @@ public class BlockSelectorManagerFragment extends qA {
                 if (selector != null) {
                     selectors.add(selector);
                     saveAllSelectors();
-                    adapter.notifyDataSetChanged();
+                    submitSelectors();
                 } else {
                     SketchwareUtil.toastError(Helper.getResString(R.string.block_selector_select_file_with_selector_items));
                 }
@@ -281,7 +305,7 @@ public class BlockSelectorManagerFragment extends qA {
                 if (selectorsN != null) {
                     selectors.addAll(selectorsN);
                     saveAllSelectors();
-                    adapter.notifyDataSetChanged();
+                    submitSelectors();
                 } else {
                     SketchwareUtil.toastError(Helper.getResString(R.string.block_selector_select_file_with_selector_items));
                 }

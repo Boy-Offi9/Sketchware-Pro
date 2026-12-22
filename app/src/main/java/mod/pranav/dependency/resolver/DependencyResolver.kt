@@ -119,7 +119,26 @@ class DependencyResolver(
     }
 
     fun resolveDependency(callback: DependencyResolverCallback) = runBlocking {
-        eventReciever = callback
+        var downloadFailed = false
+        eventReciever = object : EventReciever() {
+            override fun artifactFound(artifact: Artifact) = callback.artifactFound(artifact)
+            override fun onArtifactNotFound(artifact: Artifact) = callback.onArtifactNotFound(artifact)
+            override fun onFetchingLatestVersion(artifact: Artifact) = callback.onFetchingLatestVersion(artifact)
+            override fun onFetchedLatestVersion(artifact: Artifact, version: String) = callback.onFetchedLatestVersion(artifact, version)
+            override fun onResolving(artifact: Artifact, dependency: Artifact) = callback.onResolving(artifact, dependency)
+            override fun onResolutionComplete(artifact: Artifact) = callback.onResolutionComplete(artifact)
+            override fun onSkippingResolution(artifact: Artifact) = callback.onSkippingResolution(artifact)
+            override fun onVersionNotFound(artifact: Artifact) = callback.onVersionNotFound(artifact)
+            override fun onDependenciesNotFound(artifact: Artifact) = callback.onDependenciesNotFound(artifact)
+            override fun onInvalidScope(artifact: Artifact, scope: String) = callback.onInvalidScope(artifact, scope)
+            override fun onInvalidPOM(artifact: Artifact) = callback.onInvalidPOM(artifact)
+            override fun onDownloadStart(artifact: Artifact) = callback.onDownloadStart(artifact)
+            override fun onDownloadEnd(artifact: Artifact) = callback.onDownloadEnd(artifact)
+            override fun onDownloadError(artifact: Artifact, error: Throwable) {
+                downloadFailed = true
+                callback.onDownloadError(artifact, error)
+            }
+        }
         val dependency = try {
             getArtifact(groupId, artifactId, version)
         } catch (error: Exception) {
@@ -150,12 +169,15 @@ class DependencyResolver(
             dependencyClasspath.add(Paths.get(it))
         }
 
-        dependency.downloadTo(
-            File(downloadPath + "/${dirName(dependency)}/classes.${dependency.extension}")
-                .apply {
-                    parentFile?.mkdirs()
-                }
-        )
+        try {
+            val targetFile = File(downloadPath + "/${dirName(dependency)}/classes.${dependency.extension}")
+            targetFile.parentFile?.mkdirs()
+            dependency.downloadTo(targetFile)
+        } catch (e: Exception) {
+            callback.onDownloadError(dependency, e)
+            return@runBlocking
+        }
+        if (downloadFailed) return@runBlocking
 
         if (dependency.extension == "aar") {
             callback.unzipping(dependency)
@@ -221,9 +243,14 @@ class DependencyResolver(
                 "classes.${dep.extension}"
             )
 
-            Files.createDirectories(path.parent)
-
-            dep.downloadTo(File(path.toString()))
+            try {
+                Files.createDirectories(path.parent)
+                dep.downloadTo(File(path.toString()))
+            } catch (e: Exception) {
+                callback.onDownloadError(dep, e)
+                return@runBlocking
+            }
+            if (downloadFailed) return@runBlocking
 
             if (dep.extension == "aar") {
                 callback.unzipping(dep)

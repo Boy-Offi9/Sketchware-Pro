@@ -70,9 +70,7 @@ public class ProjectImagesFragment extends qA {
     private final FilePathUtil fpu = new FilePathUtil();
     public boolean isSelecting = false;
     public SvgUtils svgUtils;
-    // Color filters are keyed by the image's resName, NOT its list position: deletions
-    // shift positions and would silently move filters onto the wrong resource.
-    Map<String, Map<String, Object>> colorMap = new HashMap<>();
+    Map<Integer, Map<String, Object>> colorMap = new HashMap<>();
     private FrManageImageListBinding binding;
     private String sc_id;
     private ArrayList<ProjectResourceBean> images;
@@ -93,7 +91,7 @@ public class ProjectImagesFragment extends qA {
 
             int selectedColor = data.getIntExtra("iconColor", -1);
             String selectedColorHex = data.getStringExtra("iconColorHex");
-            addNewColorFilterInfo(selectedColorHex, selectedColor, icon.resName);
+            addNewColorFilterInfo(selectedColorHex, selectedColor, images.size());
 
             addImage(icon);
             bB.a(requireActivity(), getString(R.string.design_manager_message_add_complete), bB.TOAST_NORMAL).show();
@@ -164,17 +162,14 @@ public class ProjectImagesFragment extends qA {
         svgUtils.initImageLoader();
         if (arrayList != null) {
             for (ProjectResourceBean next : arrayList) {
-                // Work on clones like ProjectSoundsFragment does: these flags would
-                // otherwise mutate the registry-owned beans even if the user cancels.
-                ProjectResourceBean copy = next.clone();
-                if (copy.flipVertical == 0) {
-                    copy.flipVertical = 1;
+                if (next.flipVertical == 0) {
+                    next.flipVertical = 1;
                 }
-                if (copy.flipHorizontal == 0) {
-                    copy.flipHorizontal = 1;
+                if (next.flipHorizontal == 0) {
+                    next.flipHorizontal = 1;
                 }
-                copy.savedPos = 0;
-                images.add(copy);
+                next.savedPos = 0;
+                images.add(next);
             }
         }
     }
@@ -222,8 +217,9 @@ public class ProjectImagesFragment extends qA {
                     if (image.resFullName.endsWith(".svg")) {
                         // convert the svg to vectors
                         String svgPath = fpu.getSvgFullPath(sc_id, image.resName);
-                        copyFile(path, svgPath);
-                        svgUtils.convert(svgPath, projectImagesDirectory, readColorHex(image.resName));
+                        String colorHex = readColorHex(index);
+                        writeRecoloredSourceCopy(path, svgPath, colorHex);
+                        svgUtils.convert(svgPath, projectImagesDirectory, colorHex);
                     } else if (image.resFullName.endsWith(".xml")) {
                         // Vector drawable produced from a previously saved SVG.
                         // Regenerate it from the source SVG (covers renames and
@@ -231,7 +227,9 @@ public class ProjectImagesFragment extends qA {
                         // cannot read vector files.
                         String svgPath = fpu.getSvgFullPath(sc_id, image.resName);
                         if (new File(svgPath).exists()) {
-                            svgUtils.convert(svgPath, projectImagesDirectory, readColorHex(image.resName));
+                            String colorHex = readColorHex(index);
+                            writeRecoloredSourceCopy(svgPath, svgPath, colorHex);
+                            svgUtils.convert(svgPath, projectImagesDirectory, colorHex);
                         }
                     } else {
                         iB.a(path, image.isNinePatch() ? str + ".9.png" : str + ".png", image.rotate, image.flipHorizontal, image.flipVertical);
@@ -274,12 +272,38 @@ public class ProjectImagesFragment extends qA {
     }
 
     /**
+     * Copies [srcPath] to [destPath]; when a color-filter hex is set, the
+     * recolored SVG markup is stored instead of the raw source. The raw
+     * icon-pack SVG has no fill attribute, so keeping it as the
+     * converted-vectors source copy would render black in every preview that
+     * loads that copy (image manager, editor canvas, property panel).
+     */
+    private void writeRecoloredSourceCopy(String srcPath, String destPath, String colorHex) {
+        if (colorHex == null) {
+            if (!srcPath.equals(destPath)) {
+                try {
+                    copyFile(srcPath, destPath);
+                } catch (IOException e) {
+                    Log.d("ProjectImagesFragment.java", "Failed to copy source svg to: " + destPath);
+                }
+            }
+            return;
+        }
+        try {
+            String sourceSvg = new String(Files.readAllBytes(Paths.get(srcPath)), StandardCharsets.UTF_8);
+            Files.write(Paths.get(destPath), svgUtils.applyFillColor(sourceSvg, colorHex).getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.d("ProjectImagesFragment.java", "Failed to write recolored source copy at: " + destPath);
+        }
+    }
+
+    /**
      * Color-filter hex for a list position, or {@code null} when the item has
      * no filter (no recoloring). {@code colorMap} only holds entries for
      * icon-imported items, so a missing entry must not crash the save.
      */
-    private String readColorHex(String resName) {
-        Map<String, Object> colorItem = colorMap.get(resName);
+    private String readColorHex(int index) {
+        Map<String, Object> colorItem = colorMap.get(index);
         if (colorItem == null) {
             return null;
         }
@@ -487,13 +511,13 @@ public class ProjectImagesFragment extends qA {
         updateGuideVisibility();
     }
 
-    private void addNewColorFilterInfo(String colorHex, int color, String forResName) {
+    private void addNewColorFilterInfo(String colorHex, int color, int forPosition) {
         Map<String, Object> colorItem1 = new HashMap<>();
         colorItem1.put("colorHex", colorHex);
         colorItem1.put("color", color);
 
-        colorMap.put(forResName, colorItem1);
-        Log.d("color filter", "new color filter item for " + forResName + ": " + colorHex + " " + color);
+        colorMap.put(forPosition, colorItem1);
+        Log.d("color filter", "new color filter item at " + forPosition + ": " + colorHex + " " + color);
     }
 
     private void addImages(ArrayList<ProjectResourceBean> arrayList) {
@@ -532,10 +556,9 @@ public class ProjectImagesFragment extends qA {
             holder.binding.chkSelect.setChecked(image.isSelected);
             holder.binding.tvImageName.setText(image.resName);
 
-            Map<String, Object> colorInfo = colorMap.get(image.resName);
-            if (colorInfo != null) {
-                int color = Objects.requireNonNullElse((int) colorInfo.get("color"), 0xFFFFFFFF);
-                Log.d("Applying filter to " + image.resName, String.valueOf(color));
+            if (colorMap.get(position) != null) {
+                int color = Objects.requireNonNullElse((int) colorMap.get(position).get("color"), 0xFFFFFFFF);
+                Log.d("Applying filter to " + position, String.valueOf(color));
                 holder.binding.img.setColorFilter(color, PorterDuff.Mode.SRC_IN);
             } else {
                 holder.binding.img.clearColorFilter();
@@ -549,8 +572,22 @@ public class ProjectImagesFragment extends qA {
             if (image.resFullName.endsWith(".svg")) {
                 svgUtils.loadImage(holder.binding.img, image.isNew ? image.resFullName : String.join(File.separator, projectImagesDirectory, image.resFullName));
             } else if (image.resFullName.endsWith(".xml")) {
-                Log.d("loading converted vector: ", fpu.getSvgFullPath(sc_id, image.resName));
-                svgUtils.loadImage(holder.binding.img, image.isNew ? image.resFullName : fpu.getSvgFullPath(sc_id, image.resName));
+                String previewPath;
+                if (image.isNew) {
+                    // Not saved yet: the raw source SVG is shown with the
+                    // in-memory color filter (colorMap) applied above.
+                    previewPath = image.resFullName;
+                } else {
+                    // Prefer the recolored SVG that SvgUtils.convert() stores
+                    // next to the project's image files; it keeps the
+                    // selected color. The raw source copy in
+                    // converted-vectors has no fill attribute and would
+                    // render black.
+                    String recoloredPath = projectImagesDirectory + File.separator + image.resName + ".svg";
+                    previewPath = new File(recoloredPath).exists() ? recoloredPath : fpu.getSvgFullPath(sc_id, image.resName);
+                }
+                Log.d("loading converted vector: ", previewPath);
+                svgUtils.loadImage(holder.binding.img, previewPath);
             } else {
                 Glide.with(requireActivity())
                         .asBitmap()

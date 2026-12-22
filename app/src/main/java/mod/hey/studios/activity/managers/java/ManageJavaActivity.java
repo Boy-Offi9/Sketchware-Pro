@@ -25,6 +25,10 @@ import com.google.gson.Gson;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -301,21 +305,63 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
         var renameOccurrencesCheckBox = dialogBinding.renameOccurrencesCheckBox;
 
         var dialog = new MaterialAlertDialogBuilder(this).setTitle(Helper.getResString(R.string.manage_assets_rename_item_title, filesAdapter.getFileName(position))).setView(dialogBinding.getRoot()).setNegativeButton(R.string.common_word_cancel, (dialogInterface, i) -> dialogInterface.dismiss()).setPositiveButton(R.string.assets_manager_rename, (dialogInterface, i) -> {
-            if (!Helper.getText(inputText).isEmpty()) {
-                if (!filesAdapter.isFolder(position)) {
-                    if (frc.getJavaManifestList().contains(filesAdapter.getFullName(position))) {
-                        frc.getJavaManifestList().remove(filesAdapter.getFullName(position));
-                        FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(frc.listJavaManifest));
-                        SketchwareUtil.toast(Helper.getResString(R.string.manage_java_note_removed_activity_from_manifest));
+            String newName = Helper.getText(inputText).trim();
+            if (!newName.isEmpty()) {
+                String oldPath = filesAdapter.getItem(position);
+                String newPath = new File(current_path, newName).getAbsolutePath();
+                boolean isFolder = filesAdapter.isFolder(position);
+                String oldFullName = filesAdapter.getFullName(position);
+                String oldNameWoExt = filesAdapter.getFileNameWoExt(position);
+                String newNameWoExt = FileUtil.getFileNameNoExtension(newName);
+                String newFullName = oldFullName.endsWith(oldNameWoExt)
+                        ? oldFullName.substring(0, oldFullName.length() - oldNameWoExt.length()) + newNameWoExt
+                        : newNameWoExt;
+                boolean renameOccurrences = !isFolder && renameOccurrencesCheckBox.isChecked();
+
+                if (!FileUtil.renameFile(oldPath, newPath)) {
+                    File tempFile = new File(newPath + ".tmp_rename");
+                    if (!FileUtil.isExistFile(oldPath) && tempFile.exists()) {
+                        tempFile.renameTo(new File(oldPath));
+                    }
+                    if (!FileUtil.isExistFile(oldPath)) {
+                        refresh();
+                    }
+                    SketchwareUtil.toastError(Helper.getResString(R.string.common_error_unknown));
+                    dialogInterface.dismiss();
+                    return;
+                }
+
+                if (!isFolder) {
+                    ArrayList<String> javaManifestList = frc.getJavaManifestList();
+                    if (javaManifestList.contains(oldFullName)) {
+                        javaManifestList.remove(oldFullName);
+                        if (renameOccurrences) {
+                            javaManifestList.add(newFullName);
+                        } else {
+                            SketchwareUtil.toast(Helper.getResString(R.string.manage_java_note_removed_activity_from_manifest));
+                        }
+                        FileUtil.writeFile(fpu.getManifestJava(sc_id), new Gson().toJson(javaManifestList));
                     }
 
-                    if (renameOccurrencesCheckBox.isChecked()) {
-                        String fileContent = FileUtil.readFile(filesAdapter.getItem(position));
-                        FileUtil.writeFile(filesAdapter.getItem(position), fileContent.replaceAll(filesAdapter.getFileNameWoExt(position), FileUtil.getFileNameNoExtension(Helper.getText(inputText))));
+                    ArrayList<String> serviceManifestList = frc.getServiceManifestList();
+                    if (renameOccurrences && !oldFullName.equals(newFullName)
+                            && serviceManifestList.contains(oldFullName)) {
+                        serviceManifestList.remove(oldFullName);
+                        serviceManifestList.add(newFullName);
+                        FileUtil.writeFile(fpu.getManifestService(sc_id), new Gson().toJson(serviceManifestList));
+                    }
+
+                    if (renameOccurrences && !oldNameWoExt.isEmpty()) {
+                        try {
+                            String fileContent = Files.readString(Paths.get(newPath), StandardCharsets.UTF_8);
+                            FileUtil.writeFile(newPath, replaceClassOccurrencesPreservingPackage(
+                                    fileContent, oldNameWoExt, newNameWoExt, newPath.endsWith(".kt")));
+                        } catch (IOException e) {
+                            SketchwareUtil.toastError(Helper.getResString(R.string.common_error_unknown));
+                        }
                     }
                 }
 
-                FileUtil.renameFile(filesAdapter.getItem(position), new File(current_path, Helper.getText(inputText)).getAbsolutePath());
                 refresh();
                 SketchwareUtil.toast(Helper.getResString(R.string.common_word_renamed_successfully));
             }
@@ -335,6 +381,82 @@ public class ManageJavaActivity extends BaseAppCompatActivity {
 
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         inputText.requestFocus();
+    }
+
+    static String replaceClassOccurrencesPreservingPackage(String content, String oldName, String newName, boolean isKotlin) {
+        if (oldName.isEmpty()) {
+            return content;
+        }
+        int replaceStart = findPackageStatementEnd(content);
+        StringBuilder result = new StringBuilder(content.length());
+        result.append(content, 0, replaceStart);
+        int i = replaceStart;
+        int len = content.length();
+        int oldLen = oldName.length();
+        while (i < len) {
+            int idx = content.indexOf(oldName, i);
+            if (idx < 0) {
+                result.append(content, i, len);
+                break;
+            }
+            boolean leftBoundary;
+            if (idx == 0) {
+                leftBoundary = true;
+            } else {
+                int before = content.codePointBefore(idx);
+                if (isKotlin && before == '$') {
+                    int beforeDollarIdx = idx - 1;
+                    if (beforeDollarIdx == 0) {
+                        leftBoundary = true;
+                    } else {
+                        int beforeDollar = content.codePointBefore(beforeDollarIdx);
+                        leftBoundary = beforeDollar != '`' && !Character.isJavaIdentifierPart(beforeDollar);
+                    }
+                } else {
+                    leftBoundary = !Character.isJavaIdentifierPart(before);
+                }
+            }
+            int after = idx + oldLen;
+            boolean rightBoundary = after >= len || !Character.isJavaIdentifierPart(content.codePointAt(after));
+            if (leftBoundary && rightBoundary) {
+                result.append(content, i, idx).append(newName);
+                i = after;
+            } else {
+                result.append(content, i, idx + 1);
+                i = idx + 1;
+            }
+        }
+        return result.toString();
+    }
+
+    private static int findPackageStatementEnd(String content) {
+        Matcher matcher = Pattern.compile("^[ \\t\\f]*package\\s+", Pattern.MULTILINE).matcher(content);
+        if (!matcher.find()) {
+            return 0;
+        }
+        int pos = matcher.end();
+        int len = content.length();
+        while (pos < len) {
+            int cp = content.codePointAt(pos);
+            if (cp == '.' || Character.isJavaIdentifierPart(cp)) {
+                pos += Character.charCount(cp);
+            } else {
+                break;
+            }
+        }
+        while (pos < len && (content.charAt(pos) == ' ' || content.charAt(pos) == '\t')) {
+            pos++;
+        }
+        if (pos < len && content.charAt(pos) == ';') {
+            return pos + 1;
+        }
+        if (pos < len && content.charAt(pos) == '\r') {
+            pos++;
+        }
+        if (pos < len && content.charAt(pos) == '\n') {
+            pos++;
+        }
+        return pos;
     }
 
     private void showDeleteDialog(int position) {

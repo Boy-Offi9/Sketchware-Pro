@@ -284,7 +284,7 @@ public class ViewPane extends RelativeLayout {
 
         this.sc_id = sc_id;
         material3LibraryManager = new Material3LibraryManager(getContext(), sc_id);
-        colorsEditorManager = new ColorsEditorManager();
+        colorsEditorManager = new ColorsEditorManager(sc_id);
         int viewEditorThemeOverlay = material3LibraryManager.getViewEditorThemeOverlay();
         context = new ContextThemeWrapper(getContext(), viewEditorThemeOverlay);
         svgUtils = new SvgUtils(context);
@@ -1384,19 +1384,28 @@ public class ViewPane extends RelativeLayout {
             str = viewBean.text.text.replaceAll("\\\\n", "\n");
         }
         textView.setText(str.startsWith(stringsStart) ? getXmlString(str) : str);
-        String textFont = new InjectAttributeHandler(viewBean).getAttributeValueOf("fontFamily");
+        String textFont = viewBean.parentAttributes != null
+                ? viewBean.parentAttributes.get("android:fontFamily")
+                : null;
+        if (textFont == null || textFont.isEmpty()) {
+            textFont = new InjectAttributeHandler(viewBean).getAttributeValueOf("fontFamily");
+        }
         if (textFont != null && !textFont.isEmpty()) {
             if (textFont.startsWith("@font/")) {
                 textFont = textFont.substring(6);
-                String textFontPath =
-                        new ResourceUtil(sc_id, "font").getResourcePathFromName(textFont);
-                textView.setTypeface(
-                        textFontPath != null
-                                && !textFontPath.isEmpty()
-                                && new File(textFontPath).exists()
-                                ? Typeface.createFromFile(textFontPath)
-                                : null,
-                        viewBean.text.textType);
+                Typeface typeface = null;
+                try {
+                    String textFontPath =
+                            new ResourceUtil(sc_id, "font").getResourcePathFromName(textFont);
+                    if (textFontPath != null
+                            && !textFontPath.isEmpty()
+                            && new File(textFontPath).exists()) {
+                        typeface = Typeface.createFromFile(textFontPath);
+                    }
+                } catch (Exception e) {
+                    Log.e("ViewPane", "Failed to load preview font: " + textFont, e);
+                }
+                textView.setTypeface(typeface, viewBean.text.textType);
             } else {
                 textView.setTypeface(null, viewBean.text.textType);
             }
